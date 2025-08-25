@@ -1,0 +1,304 @@
+the below is the journal entry. 
+please update the below items
+1-Reference No to be auto for example JV/year/month/sequence
+2-ability to attach files
+3-date should be default (today)
+4-each item can select a cost center
+5-each item can select an activity
+6-in each item if the account is a bank, i can select a specific bank
+7-in each item if the account is a customer , i can select a specific customer
+8-in each item if the account is a supplier , i can select a specific supplier
+9-in each item if the account is an employee , i can select a specific employee
+10- journal should have the option to be posted or unposted
+11- each row should has a description field
+
+
+<?php
+// Journal Model
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class Journal extends Model
+{
+    use HasFactory;
+
+    protected $fillable = ['reference_no', 'date', 'description'];
+
+    public function journalEntries()
+    {
+        return $this->hasMany(JournalEntry::class);
+    }
+}
+
+<?php
+// JournalEntry Model
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class JournalEntry extends Model
+{
+    use HasFactory;
+
+    protected $fillable = ['journal_id', 'account_id', 'debit', 'credit'];
+
+    public function journal()
+    {
+        return $this->belongsTo(Journal::class);
+    }
+
+    public function account()
+    {
+        return $this->belongsTo(Account::class);
+    }
+}
+<?php
+// JournalController.php
+namespace App\Http\Controllers;
+
+use App\Models\Journal;
+use App\Models\JournalEntry;
+use App\Models\Account;
+use Illuminate\Http\Request;
+
+class JournalController extends Controller
+{
+    public function index()
+    {
+        $journals = Journal::with('journalEntries')->get();
+        return view('journals.index', compact('journals'));
+    }
+
+    public function create()
+    {
+        $accounts = Account::all();
+        return view('journals.create', compact('accounts'));
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'reference_no' => 'required|string|max:255',
+            'date' => 'required|date',
+            'description' => 'nullable|string',
+            'entries' => 'required|array',
+            'entries.*.account_id' => 'required|exists:accounts,id',
+            'entries.*.debit' => 'nullable|numeric|min:0',
+            'entries.*.credit' => 'nullable|numeric|min:0',
+        ]);
+
+        // Check if total debit and credit are balanced
+        $totalDebit = array_sum(array_column($validated['entries'], 'debit'));
+        $totalCredit = array_sum(array_column($validated['entries'], 'credit'));
+        if ($totalDebit !== $totalCredit) {
+            return redirect()->back()->withErrors(['entries' => 'Total Debit and Credit must be balanced.'])->withInput();
+        }
+
+        $journal = Journal::create([
+            'reference_no' => $validated['reference_no'],
+            'date' => $validated['date'],
+            'description' => $validated['description'],
+        ]);
+
+        foreach ($validated['entries'] as $entry) {
+            // Ensure at least one of debit or credit is provided
+            $entry['debit'] = $entry['debit'] ?? 0;
+            $entry['credit'] = $entry['credit'] ?? 0;
+
+            if ($entry['debit'] == 0 && $entry['credit'] == 0) {
+                continue; // Skip entries with both debit and credit as 0
+            }
+
+            $journal->journalEntries()->create($entry);
+        }
+
+        return redirect()->route('journals.index')->with('success', 'Journal entry created successfully!');
+    }
+
+    public function edit(Journal $journal)
+    {
+        $accounts = Account::all();
+        return view('journals.edit', compact('journal', 'accounts'));
+    }
+
+    public function update(Request $request, Journal $journal)
+    {
+        $validated = $request->validate([
+            'reference_no' => 'required|string|max:255',
+            'date' => 'required|date',
+            'description' => 'nullable|string',
+            'entries' => 'required|array',
+            'entries.*.account_id' => 'required|exists:accounts,id',
+            'entries.*.debit' => 'nullable|numeric|min:0',
+            'entries.*.credit' => 'nullable|numeric|min:0',
+        ]);
+
+        $journal->update([
+            'reference_no' => $validated['reference_no'],
+            'date' => $validated['date'],
+            'description' => $validated['description'],
+        ]);
+
+        $journal->journalEntries()->delete();
+
+        foreach ($validated['entries'] as $entry) {
+            // Ensure at least one of debit or credit is provided
+            $entry['debit'] = $entry['debit'] ?? 0;
+            $entry['credit'] = $entry['credit'] ?? 0;
+
+            if ($entry['debit'] == 0 && $entry['credit'] == 0) {
+                continue; // Skip entries with both debit and credit as 0
+            }
+
+            $journal->journalEntries()->create($entry);
+        }
+
+        return redirect()->route('journals.index')->with('success', 'Journal entry updated successfully!');
+    }
+
+    public function destroy(Journal $journal)
+    {
+        $journal->journalEntries()->delete();
+        $journal->delete();
+
+        return redirect()->route('journals.index')->with('success', 'Journal entry deleted successfully!');
+    }
+}
+
+<!--Blade Template for Creating Journals (resources/views/journals/create.blade.php) -->
+@extends('layouts.app')
+
+@section('content')
+<div class="container">
+    <h1>Create Journal Entry</h1>
+    <form action="{{ route('journals.store') }}" method="POST">
+        @csrf
+        <div class="mb-3">
+            <label for="reference_no" class="form-label">Reference No</label>
+            <input type="text" name="reference_no" id="reference_no" class="form-control" required>
+        </div>
+        <div class="mb-3">
+            <label for="date" class="form-label">Date</label>
+            <input type="date" name="date" id="date" class="form-control" required>
+        </div>
+        <div class="mb-3">
+            <label for="description" class="form-label">Description</label>
+            <textarea name="description" id="description" class="form-control" rows="3"></textarea>
+        </div>
+        <h4>Entries</h4>
+        <div id="entries-container">
+            <div class="row mb-3 entry-row">
+                <div class="col-md-5">
+                    <select name="entries[0][account_id]" class="form-select" required>
+                        <option value="" disabled selected>Select Account</option>
+                        @foreach($accounts as $account)
+                            <option value="{{ $account->id }}">{{ $account->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <input type="number" step="0.01" name="entries[0][debit]" class="form-control" placeholder="Debit">
+                </div>
+                <div class="col-md-3">
+                    <input type="number" step="0.01" name="entries[0][credit]" class="form-control" placeholder="Credit">
+                </div>
+                <div class="col-md-1">
+                    <button type="button" class="btn btn-danger remove-entry">&times;</button>
+                </div>
+            </div>
+        </div>
+        <button type="button" id="add-entry" class="btn btn-secondary mb-3">Add Entry</button>
+        <div class="mb-3">
+            <label>Total Debit: <span id="total-debit">0.00</span></label>
+        </div>
+        <div class="mb-3">
+            <label>Total Credit: <span id="total-credit">0.00</span></label>
+        </div>
+        <div class="mb-3">
+            <div id="balance-error" class="text-danger" style="display: none;">
+                Total Debit and Credit must be equal.
+            </div>
+        </div>
+        <div class="mb-3">
+            <button type="submit" class="btn btn-primary">Save Journal</button>
+            <a href="{{ route('journals.index') }}" class="btn btn-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<script>
+    function calculateTotals() {
+        let totalDebit = 0;
+        let totalCredit = 0;
+
+        document.querySelectorAll('[name$="[debit]"]').forEach(input => {
+            totalDebit += parseFloat(input.value) || 0;
+        });
+
+        document.querySelectorAll('[name$="[credit]"]').forEach(input => {
+            totalCredit += parseFloat(input.value) || 0;
+        });
+
+        document.getElementById('total-debit').textContent = totalDebit.toFixed(2);
+        document.getElementById('total-credit').textContent = totalCredit.toFixed(2);
+
+        const balanceError = document.getElementById('balance-error');
+        if (totalDebit !== totalCredit) {
+            balanceError.style.display = 'block';
+        } else {
+            balanceError.style.display = 'none';
+        }
+
+        return totalDebit === totalCredit;
+    }
+
+    document.addEventListener('input', calculateTotals);
+
+    document.querySelector('form').addEventListener('submit', function (e) {
+        if (!calculateTotals()) {
+            e.preventDefault();
+            alert('Total Debit and Credit must be balanced before posting.');
+        }
+    });
+
+    document.getElementById('add-entry').addEventListener('click', function () {
+        const container = document.getElementById('entries-container');
+        const index = container.children.length;
+
+        const row = document.createElement('div');
+        row.classList.add('row', 'mb-3', 'entry-row');
+
+        row.innerHTML = `
+            <div class="col-md-5">
+                <select name="entries[${index}][account_id]" class="form-select" required>
+                    <option value="" disabled selected>Select Account</option>
+                    @foreach($accounts as $account)
+                        <option value="{{ $account->id }}">{{ $account->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-3">
+                <input type="number" step="0.01" name="entries[${index}][debit]" class="form-control" placeholder="Debit">
+            </div>
+            <div class="col-md-3">
+                <input type="number" step="0.01" name="entries[${index}][credit]" class="form-control" placeholder="Credit">
+            </div>
+            <div class="col-md-1">
+                <button type="button" class="btn btn-danger remove-entry">&times;</button>
+            </div>
+        `;
+
+        container.appendChild(row);
+    });
+
+    document.addEventListener('click', function (e) {
+        if (e.target.classList.contains('remove-entry')) {
+            e.target.closest('.entry-row').remove();
+            calculateTotals(); // Recalculate totals after removing a row
+        }
+    });
+</script>
+@endsection
