@@ -13,6 +13,7 @@ use App\Http\Controllers\BankController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\BranchController;
 /*
 |--------------------------------------------------------------------------
 | Web Routes
@@ -44,6 +45,8 @@ Route::get('/reports/cash-flow', [FinancialStatementsController::class, 'cashFlo
 Route::resource('cost_centers', CostCenterController::class);
 Route::resource('activities', ActivityController::class);
 Route::resource('banks', BankController::class);
+
+Route::resource('branches', BranchController::class);
 Route::resource('employees', EmployeeController::class);
 Route::resource('suppliers', SupplierController::class);
 Route::resource('customers', CustomerController::class);

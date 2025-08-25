@@ -37,6 +37,9 @@
                     <a class="nav-link" href="{{ route('banks.index') }}">Banks</a>
                 </li>
                 <li class="nav-item">
+                    <a class="nav-link" href="{{ route('branches.index') }}">Branches</a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link" href="{{ route('employees.index') }}">Employees</a>
                 </li>
                 <li class="nav-item">
